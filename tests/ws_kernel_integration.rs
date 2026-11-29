@@ -123,6 +123,18 @@ fn mint_jwt(plugin_id: &str, secret: &[u8]) -> String {
     format!("{signing_input}.{}", b64url(&sig))
 }
 
+/// The frame-MAC secret the kernel hands a local plugin (E-01): hex of
+/// HKDF-SHA256(salt "vynkor-plugin-mac-v1", master, info plugin_id). The kernel
+/// never MACs a local plugin's frames with the master `jwt_secret` itself;
+/// a spawned plugin gets this value as `VYN_JWT_SECRET`, and SDKs use the hex
+/// text's bytes as the MAC secret. Mirrors `vynkor/src/auth/plugin_key.rs`.
+fn plugin_mac_secret(master: &[u8], plugin_id: &str) -> String {
+    let hk = hkdf::Hkdf::<sha2::Sha256>::new(Some(b"vynkor-plugin-mac-v1"), master);
+    let mut okm = [0u8; 32];
+    hk.expand(plugin_id.as_bytes(), &mut okm).unwrap();
+    okm.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Unpadded base64url, the JWT encoding.
 fn b64url(data: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -267,8 +279,11 @@ async fn ws_sdk_secured_jwt_and_mac_roundtrip() {
     let kernel = spawn_kernel(bin, Some(std::str::from_utf8(SECRET_32).unwrap())).await;
     let url = format!("ws://127.0.0.1:{}{WS_GATEWAY}", kernel.port);
 
+    // the JWT is signed with the master secret; frames are MAC'd with the
+    // per-plugin secret derived from it, as for a kernel-spawned plugin
     let token = mint_jwt("ws-sec-plugin", SECRET_32);
-    let mut client = connect_ws_retry(&url, &token, Some(SECRET_32)).await;
+    let mac_secret = plugin_mac_secret(SECRET_32, "ws-sec-plugin");
+    let mut client = connect_ws_retry(&url, &token, Some(mac_secret.as_bytes())).await;
 
     let ack = client
         .register_full("ws-sec-plugin", "1.0.0", PluginManifest::default(), &token)
@@ -291,7 +306,7 @@ async fn ws_sdk_secured_jwt_and_mac_roundtrip() {
     // A bad token must be rejected at the WS handshake.
     let rejected = timeout(
         Duration::from_secs(2),
-        VynkorClient::connect_ws(&url, "garbage-token", Some(SECRET_32)),
+        VynkorClient::connect_ws(&url, "garbage-token", Some(mac_secret.as_bytes())),
     )
     .await
     .expect("rejected handshake must not hang");
