@@ -24,13 +24,28 @@ jobs:
       - name: Install protoc
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
+      # ws_kernel_integration runs against a real kernel; without a binary it
+      # skips, which hid a broken secured-session test for two months
+      - name: Check out kernel (develop)
+        run: git clone --depth 1 --branch develop https://github.com/vynkor-core/vynkor.git ../vynkor
+
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            ../vynkor
+
+      - name: Build kernel
+        run: cargo build --manifest-path ../vynkor/Cargo.toml --bin vyn
 
       - name: Build
         run: cargo build
 
       - name: Tests
+        # explicit path: a missing binary fails the kernel tests instead of skipping
+        env:
+          VYN_BIN: ../vynkor/target/debug/vyn
         run: cargo test
 
       - name: Clippy
