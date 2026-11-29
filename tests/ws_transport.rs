@@ -95,7 +95,7 @@ fn frame_to_ws_bytes(frame: &Frame) -> Vec<u8> {
 }
 
 async fn send_ws_frame(ws: &mut FakeWs, frame: &Frame) {
-    ws.send(WsMessage::Binary(frame_to_ws_bytes(frame)))
+    ws.send(WsMessage::binary(frame_to_ws_bytes(frame)))
         .await
         .unwrap();
 }

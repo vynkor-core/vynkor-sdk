@@ -123,7 +123,7 @@ impl Transport {
                 if let Some(tag) = &frame.mac {
                     out.extend_from_slice(tag);
                 }
-                ws.send(WsMessage::Binary(out)).await.map_err(ws_io_error)
+                ws.send(WsMessage::binary(out)).await.map_err(ws_io_error)
             }
         }
     }
