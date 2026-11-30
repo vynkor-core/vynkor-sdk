@@ -148,7 +148,8 @@ wire format cannot drift between the two sides. All flag bits from
 
 ## Versioning & unpublished crates
 
-The SDK tracks the `vynkor-wire` protocol (protocol v1.6). Before a crates.io
+The SDK tracks the `vynkor-wire` protocol (protocol v1.7, sent as
+`PluginRegister.protocol_version`; see the kernel's `docs/COMPATIBILITY.md`). Before a crates.io
 release the `vynkor-wire` dependency may point at a version that isn't
 published yet — resolve it from git with a `[patch.crates-io]` override in
 your own `Cargo.toml` (or in `.cargo/config.toml`, gitignored):
