@@ -94,10 +94,11 @@ impl ReassemblyBuf {
 ///
 /// UDS delegates to the shared framing layer (`write_frame_raw`/`read_frame`),
 /// which handles zstd compression of large payloads. WS mirrors those
-/// semantics with the R5-03 gateway limits: one frame per WebSocket binary
-/// message, never compressed (the gateway rejects `FLAG_COMPRESSED` and
-/// `FLAG_FRAGMENTED` inbound and does not normalize before MAC
-/// verification), while `FLAG_RAW_BINARY` passes unchanged.
+/// semantics within the R5-03 gateway limits: one frame per WebSocket binary
+/// message, never fragmented (the gateway rejects `FLAG_FRAGMENTED`) and
+/// never compressed (the gateway accepts `FLAG_COMPRESSED` since MA-13, but
+/// the kernel's own WS output is uncompressed too), while `FLAG_RAW_BINARY`
+/// passes unchanged.
 enum Transport {
     Uds {
         read: OwnedReadHalf,
@@ -111,9 +112,9 @@ impl Transport {
         match self {
             Transport::Uds { write, .. } => write_frame_raw(write, frame).await,
             Transport::Ws(ws) => {
-                // No compression over WS: the gateway rejects FLAG_COMPRESSED
-                // inbound, so never auto-compress (write_frame_raw would) and
-                // never send fragments. A frame is one WS binary message.
+                // One frame per WS binary message: never auto-compress
+                // (write_frame_raw would) and never send fragments, which
+                // the gateway rejects (R5-03).
                 if frame.payload.len() > MAX_PAYLOAD_SIZE {
                     return Err(VynkorError::PayloadTooLarge(frame.payload.len()));
                 }
