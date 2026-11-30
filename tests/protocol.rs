@@ -90,10 +90,12 @@ async fn mac_secured_registration_and_tagged_frames() {
     let kernel = tokio::spawn(async move {
         let reg = read_frame(&mut kernel_side).await.unwrap();
         let env = decode(&reg);
-        assert!(matches!(
-            env.payload,
-            Some(envelope::Payload::PluginRegister(_))
-        ));
+        match env.payload {
+            Some(envelope::Payload::PluginRegister(r)) => {
+                assert_eq!(r.protocol_version, vynkor_wire::PROTOCOL_VERSION)
+            }
+            other => panic!("expected PluginRegister, got {other:?}"),
+        }
 
         let ack = Envelope {
             payload: Some(envelope::Payload::PluginRegisterAck(PluginRegisterAck {
