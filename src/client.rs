@@ -346,6 +346,9 @@ impl VynkorClient {
                 manifest: Some(manifest),
                 jwt_token: jwt_token.to_string(),
                 device_id: self.device_id.clone().unwrap_or_default(),
+                // CD-06: lets the kernel reject a major mismatch at
+                // registration instead of failing later on an unknown field.
+                protocol_version: vynkor_wire::PROTOCOL_VERSION.to_string(),
                 ..Default::default()
             })),
             ..Default::default()
