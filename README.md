@@ -142,7 +142,7 @@ wire format cannot drift between the two sides. All flag bits from
 | Flag               | Send                                             | Receive                                    |
 |--------------------|--------------------------------------------------|--------------------------------------------|
 | `FLAG_MAC_PRESENT` | automatic after secured registration             | verified; untagged frames rejected         |
-| `FLAG_COMPRESSED`  | automatic for payloads ≥ 64 KiB (UDS only — the WS gateway rejects compressed inbound frames, so the WS transport never compresses) | decompressed + normalized by `read_frame`  |
+| `FLAG_COMPRESSED`  | automatic for payloads ≥ 64 KiB (UDS only — the WS transport sends one uncompressed frame per message, like the kernel's own WS output) | decompressed + normalized by `read_frame`  |
 | `FLAG_FRAGMENTED`  | `VynkorClient::send_fragmented` (UDS only — errors over WS) | reassembled by `recv`/`recv_frame` (64 streams, 1 MiB, 30 s bounds) |
 | `FLAG_RAW_BINARY`  | `VynkorClient::send_raw_audio` (UDS and WS)      | returned raw by `recv_frame`               |
 
