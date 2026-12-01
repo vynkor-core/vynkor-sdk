@@ -103,6 +103,9 @@ enum Transport {
     Uds {
         read: OwnedReadHalf,
         write: OwnedWriteHalf,
+        /// Bytes read but not yet consumed as a frame. Reading goes through
+        /// this buffer so `recv()` is cancel-safe (see [`read_uds_frame`]).
+        buf: Vec<u8>,
     },
     Ws(Box<WebSocketStream<MaybeTlsStream<TcpStream>>>),
 }
@@ -131,7 +134,7 @@ impl Transport {
 
     async fn read_frame(&mut self) -> Result<Frame, VynkorError> {
         match self {
-            Transport::Uds { read, .. } => read_frame(read).await,
+            Transport::Uds { read, buf, .. } => read_uds_frame(read, buf).await,
             Transport::Ws(ws) => loop {
                 match ws.next().await {
                     Some(Ok(WsMessage::Binary(data))) => {
@@ -150,6 +153,61 @@ impl Transport {
                     Some(Err(e)) => return Err(ws_io_error(e)),
                 }
             },
+        }
+    }
+}
+
+/// Fixed frame header size (magic, flags, length, target, crc32).
+const FRAME_HEADER_SIZE: usize = 44;
+const FRAME_MAC_SIZE: usize = 32;
+/// "VR" — vynkor-wire keeps its constant private.
+const FRAME_MAGIC: u16 = 0x5652;
+
+/// Bytes of the first complete frame in `buf`, if one is there. A header
+/// that cannot start a valid frame is returned as "complete" right away so
+/// the parser reports the error instead of waiting for bytes forever.
+fn complete_frame_len(buf: &[u8]) -> Option<usize> {
+    if buf.len() < FRAME_HEADER_SIZE {
+        return None;
+    }
+    if u16::from_be_bytes([buf[0], buf[1]]) != FRAME_MAGIC {
+        return Some(FRAME_HEADER_SIZE);
+    }
+    let flags = u16::from_be_bytes([buf[2], buf[3]]);
+    let length = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]) as usize;
+    if length > MAX_PAYLOAD_SIZE {
+        return Some(FRAME_HEADER_SIZE);
+    }
+    let mac = if flags & FLAG_MAC_PRESENT != 0 {
+        FRAME_MAC_SIZE
+    } else {
+        0
+    };
+    let total = FRAME_HEADER_SIZE + length + mac;
+    (buf.len() >= total).then_some(total)
+}
+
+/// Cancel-safe frame read: socket bytes are appended to `buf` with
+/// `read_buf` (which loses nothing when its future is dropped) and frames
+/// are cut from `buf` only once complete. Plugins `select!` over `recv()`
+/// and their own channels; with `read_exact` directly on the socket, a
+/// branch winning mid-frame dropped the bytes already read and the next
+/// read started inside a frame — "frame magic mismatch", seen killing the
+/// mqtt plugin under a burst of events.
+async fn read_uds_frame(read: &mut OwnedReadHalf, buf: &mut Vec<u8>) -> Result<Frame, VynkorError> {
+    use tokio::io::AsyncReadExt;
+    loop {
+        if let Some(total) = complete_frame_len(buf) {
+            let bytes: Vec<u8> = buf.drain(..total).collect();
+            let mut cursor: &[u8] = &bytes;
+            return read_frame(&mut cursor).await;
+        }
+        buf.reserve(64 * 1024);
+        if read.read_buf(buf).await? == 0 {
+            return Err(VynkorError::Io(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "kernel closed the connection",
+            )));
         }
     }
 }
@@ -217,7 +275,11 @@ impl VynkorClient {
     pub fn from_stream(stream: UnixStream, secret: Option<Vec<u8>>) -> Self {
         let (read, write) = stream.into_split();
         Self {
-            transport: Transport::Uds { read, write },
+            transport: Transport::Uds {
+                read,
+                write,
+                buf: Vec::new(),
+            },
             secret,
             device_id: None,
             session_key: None,
