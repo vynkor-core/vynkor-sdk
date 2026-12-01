@@ -151,7 +151,13 @@ pub trait Plugin {
         loop {
             let env = match client.recv().await {
                 Ok(env) => env,
-                Err(_) => break, // disconnect / EOF
+                // A dropped connection without PluginShutdown is an error:
+                // exiting 0 would read as a deliberate stop and the
+                // supervisor would not restart the plugin.
+                Err(e) => {
+                    handler_err = Some(e);
+                    break;
+                }
             };
             match env.payload {
                 Some(envelope::Payload::Ping(ping)) => {

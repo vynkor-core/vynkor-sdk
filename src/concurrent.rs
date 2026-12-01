@@ -322,13 +322,19 @@ pub async fn run_concurrent_loop<H: ConcurrentHandler>(
     handler: Arc<H>,
 ) -> Result<(), VynkorError> {
     let (tx, mut rx) = mpsc::channel::<Envelope>(RESPONSE_CHANNEL_CAPACITY);
+    let mut disconnected: Option<VynkorError> = None;
 
     loop {
         tokio::select! {
             envelope = client.recv() => {
                 let envelope = match envelope {
                     Ok(env) => env,
-                    Err(_) => break, // disconnect / EOF
+                    // Not a requested stop: surface it so the process exits
+                    // non-zero and the supervisor restarts it.
+                    Err(e) => {
+                        disconnected = Some(e);
+                        break;
+                    }
                 };
 
                 match envelope.payload {
@@ -380,7 +386,10 @@ pub async fn run_concurrent_loop<H: ConcurrentHandler>(
         }
     }
 
-    Ok(())
+    match disconnected {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
 }
 
 /// Spawn a handler task for `req` that always produces at least one
