@@ -426,6 +426,7 @@ mod tests {
             timeout_ms: 0,
             streaming: false,
             caller_plugin_id: caller.to_string(),
+            ..Default::default()
         }
     }
 

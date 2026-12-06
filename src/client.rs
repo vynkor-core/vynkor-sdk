@@ -746,6 +746,21 @@ impl VynkorClient {
         params_json: &[u8],
         timeout_ms: u32,
     ) -> Result<ActionResponse, VynkorError> {
+        self.send_action_to("", action, params_json, timeout_ms)
+            .await
+    }
+
+    /// [`VynkorClient::send_action`] addressed to one provider (protocol 1.9,
+    /// `ActionRequest.target_plugin`): when several plugins declare `action`,
+    /// the kernel delivers it to `target_plugin` or answers
+    /// `ACTION_NOT_FOUND`. An empty `target_plugin` routes by name.
+    pub async fn send_action_to(
+        &mut self,
+        target_plugin: &str,
+        action: &str,
+        params_json: &[u8],
+        timeout_ms: u32,
+    ) -> Result<ActionResponse, VynkorError> {
         let action_id = next_request_id("act");
         let env = Envelope {
             payload: Some(envelope::Payload::ActionRequest(ActionRequest {
@@ -754,6 +769,7 @@ impl VynkorClient {
                 params_json: params_json.to_vec(),
                 timeout_ms,
                 streaming: false,
+                target_plugin: target_plugin.to_string(),
                 ..Default::default()
             })),
             ..Default::default()
