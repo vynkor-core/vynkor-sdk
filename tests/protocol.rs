@@ -741,6 +741,32 @@ async fn send_action_returns_error_when_stream_aborted_for_its_action_id() {
     }
 }
 
+// Protocol 1.9: send_action_to carries target_plugin; send_action leaves it
+// empty so the kernel routes by name.
+#[tokio::test]
+async fn send_action_to_sets_target_plugin() {
+    let (a, mut b) = UnixStream::pair().unwrap();
+    let mut client = VynkorClient::from_stream(a, None);
+    tokio::spawn(async move {
+        let _ = client
+            .send_action_to("speech", "stt_transcribe", b"{}", 200)
+            .await;
+        let _ = client.send_action("stt_transcribe", b"{}", 200).await;
+    });
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let env = read_frame(&mut b)
+            .await
+            .map(|frame| decode(&frame))
+            .unwrap();
+        match env.payload {
+            Some(envelope::Payload::ActionRequest(req)) => seen.push(req.target_plugin),
+            other => panic!("expected ActionRequest, got {other:?}"),
+        }
+    }
+    assert_eq!(seen, ["speech", ""]);
+}
+
 #[tokio::test]
 async fn close_session_sends_session_close_envelope() {
     let (a, mut b) = UnixStream::pair().unwrap();
@@ -904,6 +930,7 @@ async fn concurrent_loop_handles_burst_and_ping_and_shutdown() {
                 timeout_ms: 0,
                 streaming: false,
                 caller_plugin_id: "caller_x".into(),
+                target_plugin: String::new(),
             })),
             ..Default::default()
         };
@@ -946,6 +973,7 @@ async fn concurrent_loop_handles_burst_and_ping_and_shutdown() {
             timeout_ms: 0,
             streaming: false,
             caller_plugin_id: "rejected-caller".into(),
+            target_plugin: String::new(),
         })),
         ..Default::default()
     };
@@ -992,6 +1020,7 @@ async fn concurrent_loop_turns_handler_panic_into_action_error() {
             timeout_ms: 0,
             streaming: false,
             caller_plugin_id: "caller_x".into(),
+            target_plugin: String::new(),
         })),
         ..Default::default()
     };
@@ -1084,6 +1113,7 @@ async fn concurrent_loop_streams_through_response_sink_in_order() {
             timeout_ms: 0,
             streaming: true,
             caller_plugin_id: "caller_x".into(),
+            target_plugin: String::new(),
         })),
         ..Default::default()
     };
