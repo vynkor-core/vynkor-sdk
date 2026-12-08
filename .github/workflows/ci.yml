@@ -53,3 +53,28 @@ jobs:
 
       - name: Format check
         run: cargo fmt --check
+
+  # FND-04: the shared behaviour scenarios from vynkor-wire (docs/CONFORMANCE.md)
+  conformance:
+    name: Conformance (wire-conformance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install protoc
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wire-conformance
+        run: cargo install vynkor-wire --version 0.0.7 --features conformance --bin wire-conformance
+
+      - name: Build the conformance plugin
+        run: cargo build --example conformance_plugin
+
+      - name: Run the scenarios
+        run: wire-conformance -- target/debug/examples/conformance_plugin
