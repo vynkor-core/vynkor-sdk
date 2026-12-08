@@ -664,7 +664,10 @@ impl VynkorClient {
     /// Subscribe to event types ("*" for all).
     pub async fn subscribe(&mut self, event_types: Vec<String>) -> Result<(), VynkorError> {
         let env = Envelope {
-            payload: Some(envelope::Payload::Subscribe(Subscribe { event_types })),
+            payload: Some(envelope::Payload::Subscribe(Subscribe {
+                event_types,
+                ..Default::default()
+            })),
             ..Default::default()
         };
         self.send("kernel", env).await
