@@ -30,6 +30,7 @@ async fn recv_survives_cancellation_mid_frame() {
                     payload_json: format!(r#"{{"n":{i},"pad":"{}"}}"#, "x".repeat(i % 300))
                         .into_bytes(),
                     retry_count: 0,
+                    ..Default::default()
                 })),
                 ..Default::default()
             };
