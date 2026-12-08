@@ -27,6 +27,7 @@ fn envelope_with_event(event_id: &str) -> Envelope {
             event_type: "test.event".into(),
             payload_json: b"{}".to_vec(),
             retry_count: 0,
+            ..Default::default()
         })),
         ..Default::default()
     }
