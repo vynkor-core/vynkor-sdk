@@ -1,21 +1,29 @@
-# vynkor-sdk
+# Vynkor SDK for Rust
+
+Write a plugin for [Vynkor](https://vynkor.win), an assistant that runs on your own computer.
 
 [![crates.io](https://img.shields.io/crates/v/vynkor-sdk.svg)](https://crates.io/crates/vynkor-sdk)
 [![docs.rs](https://docs.rs/vynkor-sdk/badge.svg)](https://docs.rs/vynkor-sdk)
+[![CI](https://github.com/vynkor-core/vynkor-sdk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vynkor-core/vynkor-sdk/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 
-Rust SDK for writing Vynkor plugins.
+[For developers](https://vynkor.win/developers) ·
+[Plugin guide](https://github.com/vynkor-core/vynkor-plugins/blob/develop/docs/PLUGIN_AUTHORING.md) ·
+[Python SDK](https://github.com/vynkor-core/vynkor-sdk-python) ·
+[C++ SDK](https://github.com/vynkor-core/vynkor-sdk-cpp) ·
+[Which version fits which kernel](https://github.com/vynkor-core/vynkor/blob/develop/docs/COMPATIBILITY.md)
 
-A Vynkor plugin is a separate OS process supervised by the Vynkor kernel. It
-talks to the kernel using the Vynkor wire protocol — 44-byte framed messages
-carrying Protobuf envelopes, with optional zstd compression, HMAC-SHA256 frame
-authentication, and fragmentation — over a Unix domain socket (local plugins)
-or the kernel's WebSocket gateway (remote devices, D-05).
+A plugin is a program of its own that the [kernel](https://github.com/vynkor-core/vynkor) starts, sandboxes and restarts.
+The SDK connects it, registers its actions, answers the kernel's pings and signs the messages.
+You write what the actions do.
 
 ## Install
 
 ```bash
 cargo add vynkor-sdk
 ```
+
+Or start from a finished skeleton with tests: `vynm new my-plugin`.
 
 ## Quick start
 
@@ -111,7 +119,7 @@ async fn main() -> Result<(), VynkorError> {
 }
 ```
 
-A **paired device** (E-01) sets `VYN_DEVICE_ID` + `VYN_DEVICE_SECRET`, both
+A **paired device** sets `VYN_DEVICE_ID` + `VYN_DEVICE_SECRET`, both
 issued by `vyn device connect` on the host: registration carries `device_id`
 and the frame MAC keys off the device's own secret, so the host master
 `jwt_secret` never leaves the host. `run_ws` refuses a half-set pair, and
@@ -119,7 +127,7 @@ refuses `VYN_JWT_SECRET` set next to a device pair. Without a device pair
 the legacy `VYN_JWT_SECRET` path applies. The token is presented both in the `Sec-WebSocket-Protocol: vynkor, <jwt>` handshake header
 and in the registration envelope. Registration, frame-MAC enable and reconnect
 behave exactly like the UDS client. Two differences are dictated by the
-gateway (R5-03): outbound frames are never zstd-compressed and never
+gateway: outbound frames are never zstd-compressed and never
 fragmented over WS (`send_fragmented` errors), while `FLAG_RAW_BINARY` audio
 passes unchanged.
 
@@ -130,8 +138,8 @@ passes unchanged.
 | `VYN_SOCKET_PATH` | Kernel UDS path. Default: `XDG_RUNTIME_DIR` → `/run/user/<uid>` → `~/.local/state/vyn/run` (never shared `/tmp`). |
 | `VYN_JWT_TOKEN`   | JWT presented at registration (required on secured kernels).   |
 | `VYN_JWT_SECRET`  | Shared secret; enables per-frame HMAC-SHA256 tags after registration. |
-| `VYN_DEVICE_ID`   | Paired device id (`run_ws` only, E-01). Requires `VYN_DEVICE_SECRET`. |
-| `VYN_DEVICE_SECRET` | Paired device's own MAC secret (`run_ws` only, E-01); replaces `VYN_JWT_SECRET`. |
+| `VYN_DEVICE_ID`   | Paired device id (`run_ws` only). Requires `VYN_DEVICE_SECRET`. |
+| `VYN_DEVICE_SECRET` | Paired device's own MAC secret (`run_ws` only); replaces `VYN_JWT_SECRET`. |
 
 ## Protocol coverage
 
@@ -146,22 +154,11 @@ wire format cannot drift between the two sides. All flag bits from
 | `FLAG_FRAGMENTED`  | `VynkorClient::send_fragmented` (UDS only — errors over WS) | reassembled by `recv`/`recv_frame` (64 streams, 1 MiB, 30 s bounds) |
 | `FLAG_RAW_BINARY`  | `VynkorClient::send_raw_audio` (UDS and WS)      | returned raw by `recv_frame`               |
 
-## Versioning & unpublished crates
+## Versions
 
-The SDK tracks the `vynkor-wire` protocol (protocol v1.10, sent as
-`PluginRegister.protocol_version`; see the kernel's `docs/COMPATIBILITY.md`). Before a crates.io
-release the `vynkor-wire` dependency may point at a version that isn't
-published yet — resolve it from git with a `[patch.crates-io]` override in
-your own `Cargo.toml` (or in `.cargo/config.toml`, gitignored):
-
-```toml
-[patch.crates-io]
-vynkor-wire = { git = "https://github.com/vynkor-core/vynkor-wire" }
-```
-
-To release the SDK itself (`cargo publish`), crates.io requires registry
-dependencies — switch the `vynkor-wire` requirement back to a plain version
-spec first, then publish `vynkor-wire` before `vynkor-sdk`.
+This SDK speaks protocol 1.10 through `vynkor-wire`. The kernel accepts older and newer minor
+versions, see [COMPATIBILITY.md](https://github.com/vynkor-core/vynkor/blob/develop/docs/COMPATIBILITY.md). `vynkor-wire`
+is published to crates.io before the SDK.
 
 ## Client API
 
@@ -185,7 +182,7 @@ client.close_session(&action_id, "done").await?;
 Over WebSocket, connect with the gateway URL instead — same API afterwards:
 
 ```rust,ignore
-// paired device (E-01): token + device_secret from `vyn device connect`
+// paired device: token + device_secret from `vyn device connect`
 let mut client =
     VynkorClient::connect_ws_device("ws://host:8080/ws", &jwt, "phone-1", device_secret).await?;
 let ack = client.register_with_token("phone-1", manifest, &jwt).await?;
@@ -226,4 +223,4 @@ wire-conformance -- target/debug/examples/conformance_plugin
 
 ## License
 
-MIT
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
